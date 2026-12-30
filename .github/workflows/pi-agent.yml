@@ -1,0 +1,56 @@
+# Pi Agent —— GitHub Action 独立模板（项目级，与本机 Pi 安装无关）
+#
+# 启用步骤：
+#   1. 复制本文件到目标仓库的 .github/workflows/pi-agent.yml
+#   2. 把下面 if 中的 YOUR_GITHUB_USERNAME 改成允许触发的 GitHub 用户名（可加多个）
+#   3. 把 model 的 YOUR_MODEL_ID 改成实际模型 id
+#   4. 在仓库 Settings → Secrets and variables → Actions 里添加两个 secret：
+#        API_KEY      = 模型服务商的 API key
+#        API_BASE_URL = OpenAI 兼容端点地址，如 https://api.xxx.com/v1
+#
+# 安全默认值：只有指定用户能用 /pi 评论触发；不自动审查 fork 的 PR。
+# update_comment: true —— 每次运行更新同一条评论，不刷屏。
+# GITHUB_TOKEN 无权改 .github/workflows/ 下的文件；若需要 agent 改 workflow，
+# 请换 PAT 并加 workflow scope。
+# CI 里不要加载 memory 等有状态扩展：
+# 无交互环境下只会增加不确定性和 token 开销。
+
+name: Pi Agent
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened, synchronize] # 不想每次 push 重审可改为 [opened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  pi-review:
+    if: |
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false) ||
+      (github.event_name == 'issue_comment' &&
+       startsWith(github.event.comment.body, '/pi ') &&
+       (github.actor == 'zsh66-ZD' || github.actor == github.repository_owner))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: shaftoe/pi-coding-agent-action@v2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          provider: openai
+          model: YOUR_MODEL_ID
+          token: ${{ secrets.API_KEY }}
+          base_url: ${{ secrets.API_BASE_URL }}
+          load_builtin_extensions: true
+          update_comment: true
+          prompt: |
+            根据触发方式执行：
+            - PR 被打开或更新：审查代码，关注 bug、安全和可维护性。
+            - 评论以 /pi 开头：执行评论中描述的任务。

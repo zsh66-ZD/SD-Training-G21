@@ -1,0 +1,80 @@
+# 课程 CI：每次 push / PR 自动跑三道闸，红绿直接出现在 GitHub。
+# 用法：复制到仓库 .github/workflows/ci.yml，无需改任何占位符。
+#
+# 三道闸是三个 job（GitHub 的 status check 按 job 算，不是按 step）：
+#   gate  开工门禁：本轮 GWT 没经学生 /approve，或有代码却零批准 → 红
+#   plan  PRD ↔ 整体迭代计划 一致性：计划里排的场景必须在 PRD 存在、
+#         "必须"级不能漏、没排进 5 轮的必须写进 §3
+#   verify  类型检查 + lint + 全部测试
+#
+# main 分支保护要把这三个都勾上，否则那道闸形同虚设。
+#
+# 为什么需要它：
+#   - 公开仓库的标准 runner 完全免费、不限分钟；
+#   - 学生不需要"记得跑 verify"——push 即跑；
+#   - 前两道闸在 pi 里也有拦截，但那只对 pi 生效；换 Cursor / WorkBuddy 就靠这里兜底。
+#
+# 前提：仓库根有 package.json 且 scripts.verify 存在；
+#       tools/gate-check.mjs、tools/plan-check.mjs 存在（发布包里提供，零依赖）。
+
+name: gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一分支连续 push 时取消旧任务，省时间也省额度（公开仓库虽不限量，但减少等待）。
+concurrency:
+  group: gates-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ① 开工门禁：零依赖纯 node，不需要 install，所以最快出结果
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate check
+        run: node tools/gate-check.mjs
+
+  # ② PRD 与迭代计划一致性：同样零依赖
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plan check
+        run: node tools/plan-check.mjs
+
+  # ③ 类型检查 + lint + 测试
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      # --frozen-lockfile：保证 CI 用的依赖与本地 lockfile 一致，避免"本地绿、CI 红"。
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # 这一条就是本地的 pnpm verify：typecheck + lint + test。
+      - name: Verify
+        run: pnpm verify
