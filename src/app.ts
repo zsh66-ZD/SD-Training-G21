@@ -24,6 +24,8 @@ const CreateReservationSchema = z
   })
   .refine((v) => v.slotEnd > v.slotStart, { message: 'slotEnd 必须大于 slotStart' });
 
+const CreateSeatSchema = z.object({ id: z.string().min(1) });
+
 /** 本地自然日 YYYY-MM-DD，用于每日预约次数统计 */
 function localDay(d: Date): string {
   const y = d.getFullYear();
@@ -61,6 +63,36 @@ function requireStudent(req: FastifyRequest, reply: FastifyReply): { userId: str
     return null;
   }
   return { userId };
+}
+
+/** 管理员入口校验：只允许管理员调用管理接口，学生调用一律 403 */
+function requireAdmin(req: FastifyRequest, reply: FastifyReply): { userId: string } | null {
+  const userId = headerValue(req, 'x-user-id');
+  const role = headerValue(req, 'x-role');
+  if (!userId || !role) {
+    reply.code(401).send({ message: '未登录' });
+    return null;
+  }
+  if (role !== 'admin') {
+    reply.code(403).send({ message: '无权限' });
+    return null;
+  }
+  return { userId };
+}
+
+/** 任意已登录角色（学生或管理员）可读的入口，仅用于座位列表这类公共只读数据 */
+function requireLogin(req: FastifyRequest, reply: FastifyReply): { userId: string; role: string } | null {
+  const userId = headerValue(req, 'x-user-id');
+  const role = headerValue(req, 'x-role');
+  if (!userId || !role) {
+    reply.code(401).send({ message: '未登录' });
+    return null;
+  }
+  return { userId, role };
+}
+
+function toSeatDto(s: Seat) {
+  return { id: s.id, status: s.status };
 }
 
 function toDto(r: Reservation) {
@@ -264,6 +296,62 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
     r.activeKey = null;
     await resRepo.save(r);
     return reply.code(200).send(toDto(r));
+  });
+
+  // ── 查看单条预约（AC-5.1：仅预约人本人可看）──────────
+  app.get('/reservations/:id', async (req, reply) => {
+    const auth = requireStudent(req, reply);
+    if (!auth) return reply;
+
+    await releaseExpired(now().getTime());
+
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ message: '参数不合法' });
+
+    const r = await resRepo.findOneBy({ id });
+    if (!r) return reply.code(404).send({ message: '预约不存在' });
+    if (r.studentId !== auth.userId) return reply.code(403).send({ message: '无权限' });
+    return reply.code(200).send(toDto(r));
+  });
+
+  // ── 座位列表（管理员新增后可见；学生与管理员都可读）──
+  app.get('/seats', async (req, reply) => {
+    const auth = requireLogin(req, reply);
+    if (!auth) return reply;
+
+    const list = await seatRepo.find({ order: { id: 'ASC' } });
+    return reply.code(200).send(list.map(toSeatDto));
+  });
+
+  // ── 管理员新增座位（AC-4.1 / AC-4.2）──────────────
+  app.post('/admin/seats', async (req, reply) => {
+    const auth = requireAdmin(req, reply);
+    if (!auth) return reply;
+
+    const parsed = CreateSeatSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ message: '参数不合法' });
+    const { id } = parsed.data;
+
+    // 重复 id 不覆盖原座位（防止把已停用的座位重新变回 active 绕过停用）
+    const existing = await seatRepo.findOneBy({ id });
+    if (existing) return reply.code(409).send({ message: '座位已存在' });
+
+    const saved = await seatRepo.save(seatRepo.create({ id, status: 'active' }));
+    return reply.code(201).send(toSeatDto(saved));
+  });
+
+  // ── 管理员停用座位（AC-4.1 / AC-4.2）──────────────
+  app.post('/admin/seats/:id/disable', async (req, reply) => {
+    const auth = requireAdmin(req, reply);
+    if (!auth) return reply;
+
+    const { id } = req.params as { id: string };
+    const seat = await seatRepo.findOneBy({ id });
+    if (!seat) return reply.code(404).send({ message: '座位不存在' });
+
+    seat.status = 'disabled';
+    await seatRepo.save(seat);
+    return reply.code(200).send(toSeatDto(seat));
   });
 
   // ── 我的当日统计 ──────────────────────────────────

@@ -35,3 +35,15 @@
 ## 第 3 轮 · ywk-Y
 
 （待本人补充：本轮由 zsh66-ZD 与 agent 执行，ywk-Y 未参与实操；按规则不代写。）
+
+## 第 4 轮 · zsh66-ZD
+
+1. **我让 agent 做了什么**：按闸门 4 先写 `tests/admin-seat.test.ts` 与 `tests/permission.test.ts` 看红；签字后加 `requireAdmin`/`requireLogin` 两个鉴权 helper、`GET /seats`、`POST /admin/seats`、`POST /admin/seats/:id/disable`、`GET /reservations/:id`（仅本人可看），再做四条变异。
+
+2. **它错在哪**：本轮实现一次转绿，没出现返工；最接近出错的是「重复新增座位」——占位阶段只想到 `POST /admin/seats` 建一条，没考虑同一 id 再提交一次会把停用座位覆盖回 `active`（绕过停用），实现时补了 409「座位已存在」；另外变异 M4 时第一次脚本匹配不到行是因为文件是 CRLF，不是逻辑问题。
+
+3. **我怎么发现的**：红阶段 `pnpm test` 给出 `expected 404 to be 201/403`；转绿后逐条变异，M1 把停用改成 `active` → AC-4.1 红（`expected 'active' to be 'disabled'`），M2/M3 分别把 `requireAdmin`/`requireStudent` 的角色判断短路 → AC-4.2 两次都红（`expected 201 to be 403`），M4 删 `GET /reservations/:id` 的本人校验 → AC-5.1 红（`expected 200 to be 403`）。
+
+## 第 4 轮 · ywk-Y
+
+（待本人补充：本轮由 zsh66-ZD 与 agent 执行，ywk-Y 未参与实操；按规则不代写。）
