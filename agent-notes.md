@@ -23,3 +23,15 @@
 ## 第 2 轮 · ywk-Y
 
 （待本人补充：本轮由 zsh66-ZD 与 agent 执行，ywk-Y 未参与实操；按规则不代写。）
+
+## 第 3 轮 · zsh66-ZD
+
+1. **我让 agent 做了什么**：按闸门 3 写取消预约与违约上限：先写 `tests/cancel.test.ts`、`tests/violation-limit.test.ts`、`tests/unit/violation-limit.test.ts` 并留占位桩看红；签字后实现 `POST /reservations/:id/cancel`（本人校验→已签到 409→非 reserved 409→置 `cancelled` 并清 `activeKey`）、把 `isViolationLimitReached()` 改成 `>=`、在预约入口每日上限之后加违约上限拦截，再做四条变异。
+
+2. **它错在哪**：占位桩只写了最表面的「恒返回 false」，没有先想到取消必须同时让出 `activeKey`——唯一索引 `@Index(['activeKey'], {unique:true})` 会让「只改 status 不清键」的实现在 AC-3.1 的 B 预约那步直接 409。变异 M1 证实了这个坑真实存在（`expected 409 to be 201`）。
+
+3. **我怎么发现的**：红阶段 `pnpm test` 给出 `expected 404 to be 200/409` 和 `expected 201 to be 409`；转绿后逐条做变异，M1 删掉 `r.activeKey = null;` 时 AC-3.1 立刻红，M2 删「已签到不能取消」时 AC-3.2 文案断言红（`expected '该预约已失效' to be '已签到不能取消'`），M3/M4 让 AC-5.2 与单元测试红，确认断言挡得住。
+
+## 第 3 轮 · ywk-Y
+
+（待本人补充：本轮由 zsh66-ZD 与 agent 执行，ywk-Y 未参与实操；按规则不代写。）
