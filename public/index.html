@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>图书馆自习区座位预约与签到管理</title>
+<style>
+  :root { --bg:#f4f6fb; --card:#fff; --line:#e3e8f0; --txt:#1f2937; --muted:#6b7280; --pri:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; background:var(--bg); color:var(--txt); }
+  header { background:#1e3a8a; color:#fff; padding:14px 22px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .sub { font-size:12px; opacity:.8; }
+  .who { margin-left:auto; display:flex; gap:8px; align-items:center; font-size:13px; }
+  .who select, .who input { padding:5px 8px; border-radius:6px; border:1px solid #93c5fd; background:#fff; color:#1f2937; }
+  main { max-width:1040px; margin:18px auto 60px; padding:0 16px; display:grid; gap:16px; grid-template-columns: 1fr 1fr; }
+  @media (max-width:820px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  label { font-size:12px; color:var(--muted); }
+  input[type=text], input[type=datetime-local] { padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+  button { padding:6px 12px; border-radius:6px; border:1px solid var(--pri); background:var(--pri); color:#fff; font-size:13px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--pri); }
+  button.gray { background:#6b7280; border-color:#6b7280; }
+  button.danger { background:var(--bad); border-color:var(--bad); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .seats { display:flex; gap:8px; flex-wrap:wrap; }
+  .seat { border:1px solid var(--line); border-radius:8px; padding:8px 12px; min-width:76px; text-align:center; cursor:pointer; background:#fff; }
+  .seat.sel { border-color:var(--pri); box-shadow:0 0 0 2px #bfdbfe; }
+  .seat.disabled { color:#9ca3af; background:#f3f4f6; cursor:not-allowed; }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; margin-top:4px; }
+  .tag.ok { background:#dcfce7; color:#166534; }
+  .tag.off { background:#fee2e2; color:#991b1b; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { border-bottom:1px solid var(--line); padding:6px 4px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:500; }
+  .st { font-size:11px; padding:1px 6px; border-radius:8px; white-space:nowrap; }
+  .st.reserved { background:#dbeafe; color:#1d4ed8; }
+  .st.checked_in { background:#dcfce7; color:#166534; }
+  .st.cancelled { background:#e5e7eb; color:#4b5563; }
+  .st.violated_released { background:#fee2e2; color:#991b1b; }
+  #log { grid-column:1 / -1; background:#0f172a; color:#e2e8f0; border-radius:10px; padding:10px 14px; font:12px/1.6 Consolas,monospace; max-height:160px; overflow:auto; white-space:pre-wrap; }
+  .empty { color:var(--muted); font-size:12px; padding:6px 0; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>图书馆自习区座位预约与签到管理</h1>
+  <span class="sub">第 21 组 · 软件开发项目实训</span>
+  <div class="who">
+    <label>角色</label>
+    <select id="role">
+      <option value="student">学生</option>
+      <option value="admin">管理员</option>
+    </select>
+    <label>账号</label>
+    <input id="uid" type="text" value="A" style="width:90px" />
+    <button class="ghost" id="btnLogin">切换身份</button>
+  </div>
+</header>
+
+<main>
+  <!-- 学生区 -->
+  <section class="card" id="stuSeatsCard">
+    <h2>1. 选择座位与时段</h2>
+    <div class="row">
+      <div class="seats" id="seatList"></div>
+    </div>
+    <div class="row">
+      <label>开始</label><input type="datetime-local" id="slotStart" />
+      <label>结束</label><input type="datetime-local" id="slotEnd" />
+    </div>
+    <div class="row">
+      <button id="btnAvail" class="ghost">查询可用</button>
+      <button id="btnReserve">提交预约</button>
+      <span id="availMsg" style="font-size:12px;color:#374151"></span>
+    </div>
+  </section>
+
+  <section class="card" id="stuMineCard">
+    <h2>2. 我的预约</h2>
+    <div class="row">
+      <button id="btnRefreshMine" class="ghost">刷新</button>
+      <span id="summary" style="font-size:12px;color:#374151"></span>
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>座位</th><th>时段</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="mineBody"></tbody>
+    </table>
+    <div class="empty" id="mineEmpty">暂无预约</div>
+  </section>
+
+  <!-- 管理员区 -->
+  <section class="card hidden" id="admSeatsCard">
+    <h2>管理员 · 座位维护</h2>
+    <div class="row">
+      <input type="text" id="newSeatId" placeholder="新座位编号，如 S4" />
+      <button id="btnAddSeat">新增座位</button>
+      <button id="btnRefreshAdmSeats" class="ghost">刷新</button>
+    </div>
+    <div class="seats" id="admSeatList"></div>
+  </section>
+
+  <section class="card hidden" id="admRecordsCard">
+    <h2>管理员 · 预约与违约记录</h2>
+    <div class="row">
+      <button id="btnLoadAdm" class="ghost">查看记录</button>
+      <span style="font-size:12px;color:#6b7280">违约记录只能查看，不能修改或删除</span>
+    </div>
+    <div id="admResWrap">
+      <b style="font-size:12px">全部预约</b>
+      <table>
+        <thead><tr><th>ID</th><th>座位</th><th>学生</th><th>时段</th><th>状态</th></tr></thead>
+        <tbody id="admResBody"></tbody>
+      </table>
+    </div>
+    <div style="margin-top:10px">
+      <b style="font-size:12px">违约记录</b>
+      <table>
+        <thead><tr><th>学生</th><th>违约次数</th></tr></thead>
+        <tbody id="admViolBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div id="log">就绪。选择席位/时段后操作，每次请求的结果会显示在这里。</div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const ST = { reserved:'已预约', checked_in:'已签到', cancelled:'已取消', violated_released:'违约已释放' };
+let state = {
+  role: localStorage.getItem('lib_role') || 'student',
+  uid: localStorage.getItem('lib_uid') || 'A',
+  seats: [],
+  selSeat: null,
+};
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  $('log').textContent = `[${t}] ${msg}\n` + $('log').textContent.split('\n').slice(0, 20).join('\n');
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'content-type': 'application/json', 'x-user-id': state.uid, 'x-role': state.role },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) throw new Error(`${res.status} ${data && data.message ? data.message : ''}`.trim());
+  return data;
+}
+
+function fmt(ms) {
+  if (!ms) return '-';
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function slotText(r) { return `${fmt(r.slotStart)} ~ ${fmt(r.slotEnd)}`; }
+
+function defaultSlot() {
+  const s = new Date(); s.setHours(9, 30, 0, 0);
+  const e = new Date(s.getTime() + 2 * 3600 * 1000);
+  const local = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  $('slotStart').value = local(s);
+  $('slotEnd').value = local(e);
+}
+function slotMs() {
+  const a = new Date($('slotStart').value).getTime();
+  const b = new Date($('slotEnd').value).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) throw new Error('时段不合法：结束必须晚于开始');
+  return [a, b];
+}
+
+function renderSeats(target, seats, isAdmin) {
+  target.innerHTML = '';
+  if (!seats.length) { target.innerHTML = '<span class="empty">暂无座位</span>'; return; }
+  for (const s of seats) {
+    const div = document.createElement('div');
+    div.className = 'seat' + (s.status === 'disabled' ? ' disabled' : '') + (state.selSeat === s.id && !isAdmin ? ' sel' : '');
+    div.innerHTML = `<div><b>${s.id}</b></div><div class="tag ${s.status === 'active' ? 'ok' : 'off'}">${s.status === 'active' ? '启用' : '已停用'}</div>`;
+    if (isAdmin) {
+      if (s.status === 'active') {
+        const b = document.createElement('button');
+        b.className = 'danger'; b.style.cssText = 'margin-top:4px;padding:2px 8px;font-size:11px';
+        b.textContent = '停用';
+        b.onclick = async (ev) => {
+          ev.stopPropagation();
+          try { await api(`/admin/seats/${encodeURIComponent(s.id)}/disable`, { method: 'POST' }); log(`停用座位 ${s.id} 成功`); await loadSeats(); }
+          catch (e) { log('停用失败：' + e.message); }
+        };
+        div.appendChild(b);
+      }
+    } else if (s.status === 'active') {
+      div.onclick = () => { state.selSeat = s.id; renderSeats($('seatList'), state.seats, false); $('availMsg').textContent = `已选座位 ${s.id}`; };
+    }
+    target.appendChild(div);
+  }
+}
+
+async function loadSeats() {
+  const seats = await api('/seats');
+  state.seats = seats;
+  renderSeats($('seatList'), seats, false);
+  renderSeats($('admSeatList'), seats, true);
+}
+
+async function loadMine() {
+  const [list, sum] = await Promise.all([api('/me/reservations'), api('/me/summary')]);
+  const body = $('mineBody'); body.innerHTML = '';
+  $('mineEmpty').style.display = list.length ? 'none' : 'block';
+  $('summary').textContent = `今日已预约 ${sum.todayReservationCount} 次 · 累计违约 ${sum.violationCount} 次`;
+  for (const r of list) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.id}</td><td>${r.seatId}</td><td>${slotText(r)}</td><td><span class="st ${r.status}">${ST[r.status] || r.status}</span></td>`;
+    const td = document.createElement('td');
+    if (r.status === 'reserved') {
+      const b1 = document.createElement('button'); b1.textContent = '签到'; b1.style.cssText = 'padding:2px 8px;font-size:11px;margin-right:4px';
+      b1.onclick = async () => { try { await api(`/reservations/${r.id}/checkin`, { method: 'POST' }); log(`签到成功（预约 #${r.id}）`); } catch (e) { log('签到失败：' + e.message); } await loadMine(); };
+      const b2 = document.createElement('button'); b2.textContent = '取消'; b2.className = 'gray'; b2.style.cssText = 'padding:2px 8px;font-size:11px';
+      b2.onclick = async () => { try { await api(`/reservations/${r.id}/cancel`, { method: 'POST' }); log(`已取消预约 #${r.id}`); } catch (e) { log('取消失败：' + e.message); } await loadMine(); };
+      td.append(b1, b2);
+    } else { td.textContent = '-'; }
+    tr.appendChild(td);
+    body.appendChild(tr);
+  }
+}
+
+async function loadAdminRecords() {
+  const [rows, viol] = await Promise.all([api('/admin/reservations'), api('/admin/violations')]);
+  const b = $('admResBody'); b.innerHTML = '';
+  for (const r of rows) {
+    b.insertAdjacentHTML('beforeend', `<tr><td>${r.id}</td><td>${r.seatId}</td><td>${r.studentId}</td><td>${slotText(r)}</td><td><span class="st ${r.status}">${ST[r.status] || r.status}</span></td></tr>`);
+  }
+  const v = $('admViolBody'); v.innerHTML = '';
+  for (const c of viol.counts) v.insertAdjacentHTML('beforeend', `<tr><td>${c.studentId}</td><td>${c.violationCount}</td></tr>`);
+  log(`管理员记录已刷新：预约 ${rows.length} 条，违约 ${viol.items.length} 条`);
+}
+
+function applyRoleUI() {
+  const isAdmin = state.role === 'admin';
+  $('stuSeatsCard').classList.toggle('hidden', isAdmin);
+  $('stuMineCard').classList.toggle('hidden', isAdmin);
+  $('admSeatsCard').classList.toggle('hidden', !isAdmin);
+  $('admRecordsCard').classList.toggle('hidden', !isAdmin);
+  $('role').value = state.role;
+  $('uid').value = state.uid;
+  $('log').textContent = isAdmin ? '管理员身份：可维护座位、查看记录；违约记录只读。' : '学生身份：选座位和时段后预约，时段开始后 15 分钟内签到。';
+}
+
+$('btnLogin').onclick = async () => {
+  state.role = $('role').value;
+  state.uid = ($('uid').value || (state.role === 'admin' ? 'admin' : 'A')).trim();
+  localStorage.setItem('lib_role', state.role);
+  localStorage.setItem('lib_uid', state.uid);
+  applyRoleUI();
+  try {
+    await loadSeats();
+    if (state.role === 'student') await loadMine(); else await loadAdminRecords();
+  } catch (e) { log('加载失败：' + e.message); }
+};
+
+$('btnAvail').onclick = async () => {
+  try {
+    if (!state.selSeat) throw new Error('请先选择一个座位');
+    const [a, b] = slotMs();
+    const r = await api(`/seats/${encodeURIComponent(state.selSeat)}/availability?slotStart=${a}&slotEnd=${b}`);
+    $('availMsg').textContent = `座位 ${state.selSeat}：${r.available ? '该时段可约 ✓' : '该时段不可约 ✗'}`;
+    log(`查询可用：${state.selSeat} ${r.available ? '可约' : '不可约'}`);
+  } catch (e) { $('availMsg').textContent = e.message; log('查询失败：' + e.message); }
+};
+
+$('btnReserve').onclick = async () => {
+  try {
+    if (!state.selSeat) throw new Error('请先选择一个座位');
+    const [slotStart, slotEnd] = slotMs();
+    const r = await api('/reservations', { method: 'POST', body: { seatId: state.selSeat, slotStart, slotEnd } });
+    log(`预约成功：#${r.id} 座位 ${r.seatId} ${slotText(r)}`);
+    await loadMine();
+  } catch (e) { log('预约失败：' + e.message); }
+};
+
+$('btnRefreshMine').onclick = async () => {
+  try { await loadMine(); log('我的预约已刷新'); } catch (e) { log('刷新失败：' + e.message); }
+};
+
+$('btnAddSeat').onclick = async () => {
+  try {
+    const id = $('newSeatId').value.trim();
+    if (!id) throw new Error('请输入座位编号');
+    const r = await api('/admin/seats', { method: 'POST', body: { id } });
+    log(`新增座位成功：${r.id}`);
+    $('newSeatId').value = '';
+    await loadSeats();
+  } catch (e) { log('新增失败：' + e.message); }
+};
+
+$('btnRefreshAdmSeats').onclick = async () => {
+  try { await loadSeats(); log('座位列表已刷新'); } catch (e) { log('刷新失败：' + e.message); }
+};
+
+$('btnLoadAdm').onclick = async () => {
+  try { await loadAdminRecords(); } catch (e) { log('查看失败：' + e.message); }
+};
+
+(async function init() {
+  defaultSlot();
+  state.role = localStorage.getItem('lib_role') || 'student';
+  state.uid = localStorage.getItem('lib_uid') || (state.role === 'admin' ? 'admin' : 'A');
+  applyRoleUI();
+  try {
+    await loadSeats();
+    if (state.role === 'student') await loadMine(); else await loadAdminRecords();
+  } catch (e) { log('初始化失败：' + e.message); }
+})();
+</script>
+</body>
+</html>
