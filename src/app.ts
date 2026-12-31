@@ -354,6 +354,45 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
     return reply.code(200).send(toSeatDto(seat));
   });
 
+  // ── 管理员查看预约与违约记录（AC-5.3）──────────────
+  app.get('/admin/reservations', async (req, reply) => {
+    const auth = requireAdmin(req, reply);
+    if (!auth) return reply;
+
+    await releaseExpired(now().getTime());
+    const rows = await resRepo.find({ order: { id: 'ASC' } });
+    return reply.code(200).send(rows.map(toDto));
+  });
+
+  app.get('/admin/violations', async (req, reply) => {
+    const auth = requireAdmin(req, reply);
+    if (!auth) return reply;
+
+    await releaseExpired(now().getTime());
+    const rows = await resRepo.find({ order: { id: 'ASC' } });
+    // 违约记录只来自系统判定的 violated_released；counts 覆盖所有有预约记录的学生（含 0 次）
+    const violations = rows.filter((r) => r.status === 'violated_released');
+    const students = [...new Set(rows.map((r) => r.studentId))].sort();
+    const counts = students.map((studentId) => ({
+      studentId,
+      violationCount: violations.filter((v) => v.studentId === studentId).length,
+    }));
+    return reply.code(200).send({ items: violations.map(toDto), counts });
+  });
+
+  // 违约记录只读：管理员不能修改或删除（AC-5.3）
+  app.patch('/admin/violations/:id', async (req, reply) => {
+    const auth = requireAdmin(req, reply);
+    if (!auth) return reply;
+    return reply.code(403).send({ message: '违约记录不可修改或删除' });
+  });
+
+  app.delete('/admin/violations/:id', async (req, reply) => {
+    const auth = requireAdmin(req, reply);
+    if (!auth) return reply;
+    return reply.code(403).send({ message: '违约记录不可修改或删除' });
+  });
+
   // ── 我的当日统计 ──────────────────────────────────
   app.get('/me/summary', async (req, reply) => {
     const auth = requireStudent(req, reply);

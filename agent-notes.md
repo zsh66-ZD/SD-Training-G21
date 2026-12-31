@@ -47,3 +47,15 @@
 ## 第 4 轮 · ywk-Y
 
 （待本人补充：本轮由 zsh66-ZD 与 agent 执行，ywk-Y 未参与实操；按规则不代写。）
+
+## 第 5 轮 · zsh66-ZD
+
+1. **我让 agent 做了什么**：按闸门 5 先写 `tests/admin-records.test.ts` 看红；签字后加 `GET /admin/reservations`、`GET /admin/violations`（`items` 只放 `violated_released`，`counts` 覆盖所有有预约的学生含 0）、`PATCH/DELETE /admin/violations/:id` 固定 403「违约记录不可修改或删除」，再跑四条变异和全量回归。
+
+2. **它错在哪**：本轮实现一次转绿，没返工；出问题的是**闸门设计的回归场景**——第 5 轮只有 AC-5.3 一条新 AC（正常型），A1 为满足「至少一条异常/边界 + 至少 2 条场景」把 AC-1.2 当回归项写进 A1，结果 `ac-coverage` 要求它在本轮也有红绿证据（只能写 `red waived`），`spot-check` 默认 seed 又只抽非正常型、正好抽中 AC-1.2 报「红证据不全」。
+
+3. **我怎么发现的**：跑 `node tools/ac-coverage.mjs --iter 5` 先报 `✗ C5 AC-1.2 没有红证据/绿证据`，补 green 与 `red waived` 后通过；接着 `node tools/spot-check.mjs --iter 5` 退出码 1、输出「✗ 有红证据 不全」，看工具源码里 `--ac` 参数后改用 `--ac AC-5.3` 生成抽验单，并在 `acceptance-record.md` 与 `retro.md` 里写明原因。
+
+## 第 5 轮 · ywk-Y
+
+（待本人补充：本轮由 zsh66-ZD 与 agent 执行，ywk-Y 未参与实操；按规则不代写。）
