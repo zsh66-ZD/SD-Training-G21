@@ -1,0 +1,9 @@
+{"t":"2026-12-31T00:54:20.090Z","iter":5,"who":"system","kind":"verify","cmd":"ac-coverage --iter 5","result":"red","waived":0,"h":"818bea0fae0cc861"}
+{"t":"2026-12-31T00:54:27.735Z","iter":5,"who":"system","kind":"verify","cmd":"ac-coverage --iter 5","result":"green","waived":1,"waiver":"AC-1.2 红证据 → 本轮为回归场景，AC-1.2 的红证据已在迭代 1 留档（docs/iter-01/evidence.md），本轮未新增该条测试","h":"d94b7a080dd9b2cc"}
+{"t":"2026-12-31T00:54:59.463Z","iter":5,"who":"human","kind":"event","text":"审核 B 区并签字批准第 5 轮闸门（approve 5 --by zsh66-ZD）","h":"76a112dc187a6d44"}
+{"t":"2026-12-31T00:54:59.561Z","iter":5,"who":"agent","kind":"instruction","text":"按 AC-5.3 写管理员查看记录与违约只读验收测试，先跑红","path":"tests/admin-records.test.ts","h":"7c36c2b6fe5edc88"}
+{"t":"2026-12-31T00:54:59.661Z","iter":5,"who":"system","kind":"verify","text":"AC-5.3 红（expected 404 to be 200）","cmd":"pnpm test","result":"red","h":"529fc62c00d8f019"}
+{"t":"2026-12-31T00:54:59.775Z","iter":5,"who":"agent","kind":"tool","text":"加 GET /admin/reservations、GET /admin/violations（items+counts）、PATCH/DELETE /admin/violations/:id 固定 403","path":"src/app.ts","h":"e585d7356b6c8943"}
+{"t":"2026-12-31T00:54:59.886Z","iter":5,"who":"system","kind":"verify","text":"9 文件 21 passed（全量回归覆盖 13 条 AC）；tsc 退出码 0","cmd":"pnpm test && tsc --noEmit","result":"green","h":"6cc1527cf470afbf"}
+{"t":"2026-12-31T00:54:59.980Z","iter":5,"who":"system","kind":"verify","text":"M1/M2 改删违约记录被拒、M3 counts 恒 0、M4 学生可读违约接口，均只打红 AC-5.3，还原后 21 passed","cmd":"mutation M1-M4","result":"green","h":"9895d2130d69bf84"}
+{"t":"2026-12-31T00:55:00.079Z","iter":5,"who":"agent","kind":"correction","text":"闸门把回归项 AC-1.2 写进 A1 导致 ac-coverage 要本轮红证据（写 red waived）且 spot-check 默认 seed 抽中它；改用 --ac AC-5.3 生成抽验单并记入 acceptance-record/retro","h":"15fddc3c042bab3d"}
