@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { DataSource, type Repository } from 'typeorm';
 import { z } from 'zod';
 import { config } from './config';
+import { checkinState } from './domain/checkin-window';
 import { Seat } from './entities/seat';
 import { Reservation } from './entities/reservation';
 
@@ -93,6 +94,22 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
     if (ds.isInitialized) await ds.destroy();
   });
 
+  /**
+   * 惰性判定超时未签到（AC-2.2）：每次查询/预约/签到前，把「仍是 reserved 且已超过
+   * 开始时间 + 签到窗口」的预约批量落成 violated_released 并让出 activeKey。
+   * 不做常驻定时任务：按当前时间判定，结果与到期时刻一致，只是落库推迟到下一次操作。
+   */
+  const releaseExpired = async (nowMs: number): Promise<void> => {
+    const cutoff = nowMs - config.limits.CHECKIN_WINDOW_MINUTES * 60 * 1000;
+    await resRepo
+      .createQueryBuilder()
+      .update(Reservation)
+      .set({ status: 'violated_released', activeKey: null })
+      .where('status = :status', { status: 'reserved' })
+      .andWhere('slotStart < :cutoff', { cutoff })
+      .execute();
+  };
+
   /** 某座位在 [slotStart, slotEnd) 是否已有有效预约（时段有重叠即算占用） */
   const hasActiveOverlap = async (seatId: string, slotStart: number, slotEnd: number): Promise<boolean> => {
     const hit = await resRepo
@@ -109,6 +126,9 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
   app.post('/reservations', async (req, reply) => {
     const auth = requireStudent(req, reply);
     if (!auth) return reply;
+
+    // 惰性释放：进任何学生操作前先按当前时间结算超时未签到的预约
+    await releaseExpired(now().getTime());
 
     const parsed = CreateReservationSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ message: '参数不合法' });
@@ -155,6 +175,8 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
     const auth = requireStudent(req, reply);
     if (!auth) return reply;
 
+    await releaseExpired(now().getTime());
+
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, string | undefined>;
     const slotStart = Number(q.slotStart);
@@ -175,6 +197,8 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
     const auth = requireStudent(req, reply);
     if (!auth) return reply;
 
+    await releaseExpired(now().getTime());
+
     const mine = await resRepo.find({
       where: { studentId: auth.userId },
       order: { id: 'ASC' },
@@ -182,14 +206,45 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
     return reply.code(200).send(mine.map(toDto));
   });
 
+  // ── 签到（AC-2.1 / AC-2.2 / AC-2.3）────────────────
+  app.post('/reservations/:id/checkin', async (req, reply) => {
+    const auth = requireStudent(req, reply);
+    if (!auth) return reply;
+
+    const nowMs = now().getTime();
+    await releaseExpired(nowMs);
+
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ message: '参数不合法' });
+
+    const r = await resRepo.findOneBy({ id });
+    if (!r) return reply.code(404).send({ message: '预约不存在' });
+    if (r.studentId !== auth.userId) return reply.code(403).send({ message: '无权限' });
+
+    if (r.status === 'violated_released') return reply.code(409).send({ message: '已超时释放' });
+    if (r.status !== 'reserved') return reply.code(409).send({ message: '该预约已失效' });
+
+    const state = checkinState(nowMs, r.slotStart, config.limits.CHECKIN_WINDOW_MINUTES);
+    if (state === 'before_start') return reply.code(409).send({ message: '未到签到时间' });
+    if (state === 'expired') return reply.code(409).send({ message: '已超时释放' });
+
+    r.status = 'checked_in';
+    r.checkedInAt = nowMs;
+    await resRepo.save(r);
+    return reply.code(200).send(toDto(r));
+  });
+
   // ── 我的当日统计 ──────────────────────────────────
   app.get('/me/summary', async (req, reply) => {
     const auth = requireStudent(req, reply);
     if (!auth) return reply;
 
+    await releaseExpired(now().getTime());
+
     const today = localDay(now());
     const todayReservationCount = await resRepo.countBy({ studentId: auth.userId, createdDay: today });
-    return reply.code(200).send({ todayReservationCount });
+    const violationCount = await resRepo.countBy({ studentId: auth.userId, status: 'violated_released' });
+    return reply.code(200).send({ todayReservationCount, violationCount });
   });
 
   return app;
