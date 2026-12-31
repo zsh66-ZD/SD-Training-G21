@@ -4,6 +4,7 @@ import { DataSource, type Repository } from 'typeorm';
 import { z } from 'zod';
 import { config } from './config';
 import { checkinState } from './domain/checkin-window';
+import { isViolationLimitReached } from './domain/violation-limit';
 import { Seat } from './entities/seat';
 import { Reservation } from './entities/reservation';
 
@@ -144,6 +145,12 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
       return reply.code(409).send({ message: `今日预约次数已达上限（${config.limits.DAILY_RESERVATION_LIMIT} 次）` });
     }
 
+    // 违约上限（AC-5.2）：累计违约达上限后不再允许新预约（边界含等于）
+    const violationCount = await resRepo.countBy({ studentId: auth.userId, status: 'violated_released' });
+    if (isViolationLimitReached(violationCount, config.limits.MAX_VIOLATIONS)) {
+      return reply.code(409).send({ message: '违约次数已达上限' });
+    }
+
     if (await hasActiveOverlap(seatId, slotStart, slotEnd)) {
       return reply.code(409).send({ message: '该座位该时段已被预约' });
     }
@@ -230,6 +237,31 @@ export async function createApp(database = ':memory:', options: AppOptions = {})
 
     r.status = 'checked_in';
     r.checkedInAt = nowMs;
+    await resRepo.save(r);
+    return reply.code(200).send(toDto(r));
+  });
+
+  // ── 取消预约（AC-3.1 / AC-3.2）─────────────────────
+  app.post('/reservations/:id/cancel', async (req, reply) => {
+    const auth = requireStudent(req, reply);
+    if (!auth) return reply;
+
+    await releaseExpired(now().getTime());
+
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isInteger(id)) return reply.code(400).send({ message: '参数不合法' });
+
+    const r = await resRepo.findOneBy({ id });
+    if (!r) return reply.code(404).send({ message: '预约不存在' });
+    if (r.studentId !== auth.userId) return reply.code(403).send({ message: '无权限' });
+
+    // 已签到不能取消（AC-3.2）：到时段结束自动释放，不走取消
+    if (r.status === 'checked_in') return reply.code(409).send({ message: '已签到不能取消' });
+    if (r.status !== 'reserved') return reply.code(409).send({ message: '该预约已失效' });
+
+    // 未签到前取消（AC-3.1）：置 cancelled 并让出 activeKey，座位立即恢复可约
+    r.status = 'cancelled';
+    r.activeKey = null;
     await resRepo.save(r);
     return reply.code(200).send(toDto(r));
   });
