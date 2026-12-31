@@ -4,11 +4,11 @@
 
 | 验收标准 | 判定条件（抄闸门 A1 一句话） | 负责人 | 证据（测试文件 / 命令输出 / 提交） | 判定 | 验收员 |
 |---|---|---|---|---|---|
-| AC-4.1 | 新增座位 201 且 `GET /seats` 列表可见；停用返回 200 `status=disabled`；学生约停用座位 409「该座位已停用」；新增座位可被约 201 | zsh66-ZD | `tests/admin-seat.test.ts:29`；`docs/iter-04/evidence.md` §1/§2；变异 M1 打红该条 | 通过 | 待另一组 |
-| AC-4.2 | 学生调管理接口 403「无权限」且座位列表不变；管理员代预约/代签到 403「管理员不能代学生操作」且预约仍 `reserved`、`checkedInAt=null` | ywk-Y | `tests/permission.test.ts:29`；`docs/iter-04/evidence.md` §1/§2；变异 M2、M3 打红该条 | 通过 | 待另一组 |
-| AC-5.1 | A 查看/取消/签到 B 的预约均 403「无权限」且 B 的预约 `reserved` 不变；B 本人查看 200 | zsh66-ZD | `tests/permission.test.ts:89`；`docs/iter-04/evidence.md` §1/§2；变异 M4 打红该条 | 通过 | 待另一组 |
+| AC-4.1 | 新增座位 201 且 `GET /seats` 列表可见；停用返回 200 `status=disabled`；学生约停用座位 409「该座位已停用」；新增座位可被约 201 | zsh66-ZD | `tests/admin-seat.test.ts:29`；`docs/iter-04/evidence.md` §1/§2；变异 M1 打红该条 | 通过 | 何硕森（第 01 组） |
+| AC-4.2 | （前提：身份为请求头 `x-user-id`/`x-role` 自报，非真实鉴权，见 PRD §10.1）学生调管理接口 403「无权限」且座位列表不变；管理员代预约/代签到 403「管理员不能代学生操作」且预约仍 `reserved`、`checkedInAt=null` | ywk-Y | `tests/permission.test.ts:29`；`docs/iter-04/evidence.md` §1/§2；变异 M2、M3 打红该条 | 通过 | 何硕森（第 01 组） |
+| AC-5.1 | （前提：身份为请求头 `x-user-id`/`x-role` 自报，非真实鉴权，见 PRD §10.1）A 查看/取消/签到 B 的预约均 403「无权限」且 B 的预约 `reserved` 不变；B 本人查看 200 | zsh66-ZD | `tests/permission.test.ts:89`；`docs/iter-04/evidence.md` §1/§2；变异 M4 打红该条 | 通过 | 何硕森（第 01 组） |
 
-> "验收员"一列待另一组互验时签名确认（见 `peer-review.md`，目前尚未互验）。
+> 2026-12-31 第 01 组（验收员何硕森）完成互验，逐条依据见同目录 `peer-review.md`；"判定""验收员"两列由 zsh66-ZD 按互验记录回填（未代签结论，只转录），未通过项见下表与 `docs/互验整改记录.md`。
 
 ---
 
@@ -16,7 +16,7 @@
 
 | 验收标准 | 为什么未通过 | 属阻断吗 | 处置（修 / 记入 retro 下轮候选） |
 |---|---|---|---|
-| 无 | | | |
+| AC-4.2、AC-5.1（判据表述项，功能判定通过） | 「403 越权」未限定「身份为请求头 `x-user-id`/`x-role` 自报，非真实鉴权」 | 否 | 已整改：两条判定条件前加限定语，PRD §10.1 与 README 同步写明（整改记录 #4） |
 
 ---
 

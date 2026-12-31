@@ -24,8 +24,11 @@
 ```powershell
 cd C:\Users\Administrator\projects\SD-Training-G21
 pnpm install
+pnpm verify        # 类型检查 + 未用变量检查 + 21 条测试，应 9 个文件 21 条全绿
 pnpm start
 ```
+
+> 安装说明：仓库根的 `pnpm-workspace.yaml` 已放行 `better-sqlite3` 与 `esbuild` 的构建脚本（`allowBuilds`），干净克隆后直接 `pnpm install` 即可；若用 pnpm 10 及更早版本遇到 `ERR_PNPM_IGNORED_BUILDS`，改执行 `pnpm approve-builds` 或 `pnpm install --allow-build=esbuild --allow-build=better-sqlite3`。
 
 启动后在浏览器打开 <http://localhost:3000>：
 
@@ -41,6 +44,9 @@ npx tsc --noEmit   # 类型检查
 ```
 
 数据保存在 `data/app.db`，重启不丢；删除该文件后重启可恢复初始状态。
+
+- 身份为请求头 `x-user-id` / `x-role` 自报（学生 `A`/`B` + `student`，管理员 `admin` + `admin`），没有登录与会话，不是真实鉴权（见 PRD §10.1）。
+- 超时释放为惰性结算：预约、可用性查询、我的列表、签到、统计等入口按当前时间判定，读接口也会落库（见 PRD §10.1）。
 
 ## 仓库结构
 
@@ -65,3 +71,6 @@ docs/               选题说明、PRD、迭代计划、盘问记录、5 轮迭�
 - 过程轨迹：`docs/trace/iter-00.jsonl` 至 `iter-05.jsonl`
 - 答辩材料：`docs/defense/demo-script.md`、`docs/defense/code-map.md`、`docs/defense/group-21-packet.md`
 - 自述记录：`agent-notes.md`
+- 互验：`docs/iter-01/` 至 `docs/iter-05/peer-review.md`（2026-12-31 第 01 组验收，验收员何硕森；13 条 AC 判定通过，5 项流程/判据表述项不通过已整改或留档）
+- 互验整改：`docs/互验整改记录.md`
+- 互验交接说明（给验收组）：`docs/互验交接说明-第21组.md`

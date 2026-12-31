@@ -5,3 +5,4 @@
 {"t":"2026-12-31T00:45:34.840Z","iter":2,"who":"agent","kind":"tool","text":"实现 checkinState 纯函数、releaseExpired 惰性结算（5 个入口）、POST /reservations/:id/checkin、summary.violationCount","path":"src/app.ts","h":"0f7423398462dce1"}
 {"t":"2026-12-31T00:45:34.945Z","iter":2,"who":"system","kind":"verify","text":"3 文件 10 passed；tsc 退出码 0","cmd":"pnpm test && tsc --noEmit","result":"green","h":"a4453dbc5489470f"}
 {"t":"2026-12-31T00:45:35.058Z","iter":2,"who":"system","kind":"verify","text":"四次变异各自只打红对应 AC/单元，还原后 10 passed","cmd":"mutation M1-M4","result":"green","h":"73b7a4a3e0618e28"}
+{"t":"2026-12-31T02:55:20.200Z","iter":2,"who":"system","kind":"verify","cmd":"ac-coverage --iter 2","result":"green","waived":0,"h":"1efb8a9a67f1fe99"}

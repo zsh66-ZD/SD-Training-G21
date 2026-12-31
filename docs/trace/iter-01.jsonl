@@ -6,3 +6,4 @@
 {"t":"2026-12-31T00:40:51.436Z","iter":1,"who":"system","kind":"verify","text":"3 passed；tsc 退出码 0","cmd":"pnpm test && tsc --noEmit","result":"green","h":"7e1a4030411e51fe"}
 {"t":"2026-12-31T00:40:51.540Z","iter":1,"who":"system","kind":"verify","text":"三次变异各自只打红对应 AC，还原后复绿","cmd":"mutation M1/M2/M3","result":"green","h":"03058c2d92c75811"}
 {"t":"2026-12-31T00:40:56.149Z","iter":1,"who":"agent","kind":"correction","text":"按骨架指南自查：首次红是模块缺失/桩返回 501 不算真红，改为先写实体建表再用 501 桩跑出断言失败的红","h":"10fc4ba6b4774f2c"}
+{"t":"2026-12-31T02:55:20.051Z","iter":1,"who":"system","kind":"verify","cmd":"ac-coverage --iter 1","result":"green","waived":0,"h":"e020d99e014a7131"}

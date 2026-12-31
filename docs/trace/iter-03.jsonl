@@ -5,3 +5,4 @@
 {"t":"2026-12-31T00:48:42.407Z","iter":3,"who":"agent","kind":"tool","text":"实现 POST /reservations/:id/cancel（cancelled+activeKey=null）、isViolationLimitReached >=、预约入口违约上限拦截","path":"src/app.ts","h":"735938dc5f05d341"}
 {"t":"2026-12-31T00:48:42.505Z","iter":3,"who":"system","kind":"verify","text":"6 文件 17 passed；tsc 退出码 0","cmd":"pnpm test && tsc --noEmit","result":"green","h":"30c2722f13c60226"}
 {"t":"2026-12-31T00:48:42.605Z","iter":3,"who":"system","kind":"verify","text":"四次变异各自打红对应 AC/单元（M1 expected 409 to be 201），还原后 17 passed","cmd":"mutation M1-M4","result":"green","h":"67d7d20dfa8c77dd"}
+{"t":"2026-12-31T02:55:20.332Z","iter":3,"who":"system","kind":"verify","cmd":"ac-coverage --iter 3","result":"green","waived":0,"h":"619ed5056581ca5a"}
